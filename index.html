@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>To-do</title>
+  <style>
+    :root {
+      --bg: #fafaf9; --card: #ffffff; --text: #1c1917; --muted: #78716c;
+      --line: #e7e5e4; --accent: #2563eb; --warn: #dc2626; --soon: #d97706;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0c0a09; --card: #1c1917; --text: #f5f5f4; --muted: #a8a29e;
+        --line: #292524; --accent: #60a5fa; --warn: #f87171; --soon: #fbbf24;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font: 16px/1.5 system-ui, -apple-system, sans-serif;
+    }
+    main { max-width: 36rem; margin: 0 auto; padding: 3rem 1rem 4rem; }
+    header { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+    h1 { margin: 0; font-size: 1.6rem; font-weight: 650; letter-spacing: -.02em; }
+    #clock { color: var(--muted); font-variant-numeric: tabular-nums; font-size: .9rem; text-align: right; }
+    #status { display: inline-block; width: .5rem; height: .5rem; border-radius: 50%;
+              background: var(--muted); margin-left: .4rem; vertical-align: middle; }
+    #status.live { background: #16a34a; }
+    .sub { color: var(--muted); font-size: .9rem; margin: .25rem 0 1.5rem; }
+
+    form { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+    input[type=text] { flex: 1 1 14rem; }
+    input, button {
+      font: inherit; color: inherit; background: var(--card);
+      border: 1px solid var(--line); border-radius: .6rem; padding: .6rem .8rem;
+    }
+    input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+    input { min-width: 0; }
+    input[type=datetime-local] { flex: 0 1 12.5rem; color: var(--muted); }
+    button.add { background: var(--accent); color: #fff; border: none; font-weight: 600; padding: .6rem 1.1rem; cursor: pointer; }
+
+    .filters { display: flex; gap: .25rem; margin-bottom: .75rem; font-size: .9rem; }
+    .filters button { border: none; background: none; color: var(--muted); padding: .25rem .6rem; cursor: pointer; }
+    .filters button.on { color: var(--text); background: var(--line); }
+    .filters .spacer { flex: 1; }
+
+    ul { list-style: none; margin: 0; padding: 0; }
+    li {
+      display: flex; align-items: center; gap: .75rem; padding: .75rem .25rem;
+      border-bottom: 1px solid var(--line);
+    }
+    li input[type=checkbox] { width: 1.15rem; height: 1.15rem; accent-color: var(--accent); flex: none; cursor: pointer; }
+    .body { flex: 1; min-width: 0; }
+    .title { word-wrap: break-word; cursor: text; }
+    li.done .title { color: var(--muted); text-decoration: line-through; }
+    .due { font-size: .8rem; color: var(--muted); }
+    .due.soon { color: var(--soon); }
+    .due.late { color: var(--warn); font-weight: 600; }
+    li .x { border: none; background: none; color: var(--muted); cursor: pointer; padding: .25rem .5rem;
+            opacity: 0; font-size: 1.1rem; line-height: 1; }
+    li:hover .x, li .x:focus { opacity: 1; }
+    @media (hover: none) { li .x { opacity: 1; } }
+    .empty { color: var(--muted); text-align: center; padding: 2rem 0; }
+
+    #toast {
+      position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%) translateY(150%);
+      background: var(--text); color: var(--bg); padding: .75rem 1rem; border-radius: .7rem;
+      max-width: calc(100% - 2rem); transition: transform .25s; display: flex; gap: .75rem; align-items: center;
+    }
+    #toast.show { transform: translateX(-50%) translateY(0); }
+    #toast button { background: none; border: none; color: inherit; text-decoration: underline; padding: 0; cursor: pointer; }
+    #notify { font-size: .85rem; color: var(--accent); background: none; border: none; padding: 0; cursor: pointer; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>To-do</h1>
+    <div id="clock"></div>
+  </header>
+  <p class="sub"><span id="summary">Loading…</span><span id="status" title="Connecting…"></span>
+    <button id="notify" hidden>· Turn on reminders</button></p>
+
+  <form id="add">
+    <input type="text" id="title" placeholder="What needs doing?" autocomplete="off" required>
+    <input type="datetime-local" id="due" title="Remind me at (optional)">
+    <button class="add">Add</button>
+  </form>
+
+  <div class="filters">
+    <button data-f="open" class="on">Open</button>
+    <button data-f="all">All</button>
+    <button data-f="done">Done</button>
+    <span class="spacer"></span>
+    <button id="clear">Clear done</button>
+  </div>
+
+  <ul id="list"></ul>
+</main>
+<div id="toast"><span id="toastText"></span><button id="toastOk">OK</button></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+let tasks = [];
+let filter = "open";
+const reminded = new Set(JSON.parse(localStorageGet("reminded") || "[]"));
+
+function localStorageGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
+function localStorageSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
+
+// ---------- API ----------
+async function api(method, path, body) {
+  const res = await fetch(path, {
+    method, headers: { "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+// ---------- Live sync (Server-Sent Events) ----------
+function connect() {
+  const es = new EventSource("/api/events");
+  es.onopen = () => { $("#status").className = "live"; $("#status").title = "Live — synced across devices"; };
+  es.onmessage = (e) => { tasks = JSON.parse(e.data); render(); };
+  es.onerror = () => { $("#status").className = ""; $("#status").title = "Reconnecting…"; };
+}
+
+// ---------- Rendering ----------
+function fmtDue(ts) {
+  const d = new Date(ts), now = new Date();
+  const diff = d - now, mins = Math.round(diff / 60000);
+  const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const sameDay = d.toDateString() === now.toDateString();
+  const tomorrow = new Date(now); tomorrow.setDate(now.getDate() + 1);
+  let label = sameDay ? `Today ${time}` :
+    d.toDateString() === tomorrow.toDateString() ? `Tomorrow ${time}` :
+    d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + time;
+  if (diff < 0) label += " · overdue";
+  else if (mins < 60) label += ` · in ${mins} min`;
+  return { label, cls: diff < 0 ? "late" : mins < 60 ? "soon" : "" };
+}
+
+function render() {
+  const open = tasks.filter(t => !t.done).length;
+  const late = tasks.filter(t => !t.done && t.due && t.due < Date.now()).length;
+  $("#summary").textContent = `${open} open` + (late ? ` · ${late} overdue` : "") + ` · ${tasks.length - open} done`;
+
+  const shown = tasks
+    .filter(t => filter === "all" || (filter === "done" ? t.done : !t.done))
+    .sort((a, b) => (a.done - b.done) || ((a.due || Infinity) - (b.due || Infinity)) || (a.created - b.created));
+
+  const list = $("#list");
+  list.innerHTML = "";
+  if (!shown.length) {
+    list.innerHTML = `<li class="empty">${filter === "done" ? "Nothing finished yet." : "All clear. Add something above."}</li>`;
+    return;
+  }
+  for (const t of shown) {
+    const li = document.createElement("li");
+    if (t.done) li.className = "done";
+    const due = t.due && !t.done ? fmtDue(t.due) : null;
+    li.innerHTML = `
+      <input type="checkbox" ${t.done ? "checked" : ""} aria-label="Mark done">
+      <div class="body">
+        <div class="title"></div>
+        ${due ? `<div class="due ${due.cls}">⏰ ${due.label}</div>` : ""}
+      </div>
+      <button class="x" aria-label="Delete">×</button>`;
+    li.querySelector(".title").textContent = t.title;
+    li.querySelector("input").onchange = (e) => api("PATCH", `/api/tasks/${t.id}`, { done: e.target.checked });
+    li.querySelector(".x").onclick = () => api("DELETE", `/api/tasks/${t.id}`);
+    li.querySelector(".title").ondblclick = () => editTitle(t, li.querySelector(".title"));
+    list.appendChild(li);
+  }
+}
+
+function editTitle(t, el) {
+  const input = document.createElement("input");
+  input.type = "text"; input.value = t.title; input.style.width = "100%";
+  el.replaceWith(input); input.focus(); input.select();
+  const save = () => {
+    const v = input.value.trim();
+    if (v && v !== t.title) api("PATCH", `/api/tasks/${t.id}`, { title: v }); else render();
+  };
+  input.onblur = save;
+  input.onkeydown = (e) => { if (e.key === "Enter") input.blur(); if (e.key === "Escape") { input.onblur = null; render(); } };
+}
+
+// ---------- Reminders ----------
+function checkReminders() {
+  const now = Date.now();
+  let fired = false;
+  for (const t of tasks) {
+    if (t.done || !t.due || t.due > now || reminded.has(t.id)) continue;
+    if (now - t.due > 24 * 3600e3) { reminded.add(t.id); continue; } // don't nag about very old ones
+    reminded.add(t.id);
+    remind(t);
+    fired = true;
+  }
+  if (fired && !$("#list").contains(document.activeElement)) render();
+  localStorageSet("reminded", JSON.stringify([...reminded]));
+}
+
+function remind(t) {
+  $("#toastText").textContent = `⏰ ${t.title}`;
+  $("#toast").classList.add("show");
+  beep();
+  if ("Notification" in window && Notification.permission === "granted") {
+    new Notification("Reminder", { body: t.title, tag: t.id });
+  }
+  document.title = "⏰ To-do";
+}
+$("#toastOk").onclick = () => { $("#toast").classList.remove("show"); document.title = "To-do"; };
+
+function beep() {
+  try {
+    const ctx = new AudioContext(), o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+    g.gain.setValueAtTime(0.15, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
+    o.start(); o.stop(ctx.currentTime + 0.6);
+  } catch {}
+}
+
+function setupNotifyButton() {
+  const btn = $("#notify");
+  if (!("Notification" in window) || Notification.permission !== "default") return;
+  btn.hidden = false;
+  btn.onclick = async () => { await Notification.requestPermission(); btn.hidden = true; };
+}
+
+// ---------- Clock ----------
+function tick() {
+  const now = new Date();
+  $("#clock").innerHTML =
+    now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }) + "<br>" +
+    now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
+}
+
+// ---------- Wire up ----------
+$("#add").onsubmit = async (e) => {
+  e.preventDefault();
+  const title = $("#title").value.trim();
+  if (!title) return;
+  const dueVal = $("#due").value;
+  await api("POST", "/api/tasks", { title, due: dueVal ? new Date(dueVal).getTime() : null });
+  $("#title").value = ""; $("#due").value = ""; $("#title").focus();
+};
+document.querySelectorAll(".filters [data-f]").forEach(b => b.onclick = () => {
+  filter = b.dataset.f;
+  document.querySelectorAll(".filters [data-f]").forEach(x => x.classList.toggle("on", x === b));
+  render();
+});
+$("#clear").onclick = () => api("POST", "/api/tasks/clear-done");
+
+tick(); setInterval(tick, 1000);
+setInterval(() => { if (!$("#list").contains(document.activeElement)) render(); }, 15000);
+setInterval(checkReminders, 1000);
+setupNotifyButton();
+connect();
+$("#title").focus();
+</script>
+</body>
+</html>
