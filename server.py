@@ -3,6 +3,7 @@
 import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
 
 HOST = os.environ.get("HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "8000"))
@@ -45,26 +46,36 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _route(self) -> str:
+        # Ignore query strings like ?fbclid=... that messengers append to links
+        return urlsplit(self.path).path
+
     def do_GET(self) -> None:
-        if self.path == "/":
+        path = self._route()
+        if path == "/":
             self._send_html(200, HOME_PAGE)
-        elif self.path == "/health":
+        elif path == "/health":
             self._send_json(200, {"status": "ok"})
         else:
-            self._send_json(404, {"error": "not found", "path": self.path})
+            self._send_json(404, {"error": "not found", "path": path})
 
     def do_POST(self) -> None:
-        length = int(self.headers.get("Content-Length", 0))
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            self._send_json(400, {"error": "invalid Content-Length"})
+            return
         raw = self.rfile.read(length) if length else b""
         try:
             data = json.loads(raw) if raw else None
         except json.JSONDecodeError:
             self._send_json(400, {"error": "invalid JSON"})
             return
-        if self.path == "/echo":
+        path = self._route()
+        if path == "/echo":
             self._send_json(200, {"received": data})
         else:
-            self._send_json(404, {"error": "not found", "path": self.path})
+            self._send_json(404, {"error": "not found", "path": path})
 
 
 def main() -> None:
