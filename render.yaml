@@ -11,3 +11,7 @@ services:
         value: 0.0.0.0
       - key: PYTHON_VERSION
         value: 3.13.1
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.8-flash
