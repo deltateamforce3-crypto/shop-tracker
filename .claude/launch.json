@@ -1,6 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "todo", "runtimeExecutable": "python3", "runtimeArgs": ["server.py"], "port": 8000 }
+    { "name": "todo", "runtimeExecutable": "python3", "runtimeArgs": ["server.py"], "port": 8000 },
+    { "name": "shop", "runtimeExecutable": "python3", "runtimeArgs": ["-m", "http.server", "8123", "--directory", "shop"], "port": 8123 }
   ]
 }

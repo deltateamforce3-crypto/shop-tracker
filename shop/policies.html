@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Policies</title>
+<link rel="stylesheet" href="styles.css">
+<script src="config.js"></script>
+<script src="products.js"></script>
+<script src="store.js"></script>
+</head>
+<body data-page="policies">
+<main class="wrap prose">
+  <h1>Store policies</h1>
+  <p class="muted">Plain-language policies for <span data-s="name"></span>. Last updated <span data-s="updated"></span>.</p>
+  <nav class="toc"><a href="#shipping">Shipping</a><a href="#returns">Returns &amp; refunds</a><a href="#privacy">Privacy</a><a href="#terms">Terms</a></nav>
+
+  <h2 id="shipping">Shipping</h2>
+  <p>Our products ship directly from our fulfillment partners' warehouses rather than from one central location. This keeps prices low, and it also means delivery takes a little longer than at big-box retailers. We'd rather tell you that up front.</p>
+  <table>
+    <tr><th>Order processing</th><td><span data-s="processing"></span> business days</td></tr>
+    <tr><th>Delivery after shipping</th><td><span data-s="transit"></span> business days</td></tr>
+    <tr><th>Typical total</th><td><span data-s="total"></span> business days from order to doorstep</td></tr>
+    <tr><th>Shipping cost</th><td><span data-s="shippingFlat"></span> flat rate<span data-if-free>, free on orders over <span data-s="freeShippingOver"></span></span></td></tr>
+    <tr><th>Where we ship</th><td><span data-s="shipsTo"></span></td></tr>
+  </table>
+  <p>You'll get an email with a tracking number as soon as your order ships. If you order several items they may arrive in separate packages. If your order hasn't arrived within the typical window, <a data-mail>email us</a> and we'll track it down, then reship it or refund you if it's lost.</p>
+
+  <h2 id="returns">Returns &amp; refunds</h2>
+  <ul>
+    <li><b>Damaged, defective, or wrong item:</b> email us within <span data-s="returnDays"></span> days of delivery with your order number and a photo. We'll send a free replacement or a full refund, and you won't need to return anything.</li>
+    <li><b>Changed your mind:</b> unused items in original packaging can be returned within <span data-s="returnDays"></span> days of delivery. Email us first and we'll send the return address. Return shipping is paid by the customer.</li>
+    <li><b>Lost package:</b> if tracking shows no movement for 10 business days, or your order is more than 10 business days past its delivery estimate, we'll reship or refund it.</li>
+    <li><b>Refunds</b> go back to your original payment method within 5 business days of our approving the return. Your bank may take a few more days to post it.</li>
+    <li><b>Cancellations:</b> email us within 12 hours of ordering and we'll cancel for a full refund. After that the order may already be with our fulfillment partner.</li>
+  </ul>
+
+  <h2 id="privacy">Privacy policy</h2>
+  <p>We collect only what we need to fulfill your order: your name, shipping address, email, and what you bought. Payment is handled by PayPal. We never see or store your card number.</p>
+  <ul>
+    <li><b>How we use it:</b> to ship your order, send order and tracking updates, and answer your questions.</li>
+    <li><b>Who we share it with:</b> your shipping details go to the fulfillment partner and carrier delivering your order. We don't sell your information or share it for advertising.</li>
+    <li><b>Your cart</b> is saved in your own browser so it's there when you come back. It isn't sent to us until you check out.</li>
+    <li><b>Your rights:</b> email us to see, correct, or delete the information we hold about you.</li>
+  </ul>
+
+  <h2 id="terms">Terms of service</h2>
+  <p>By placing an order you agree to these terms. Prices are listed in <span data-s="name"></span>'s store currency and may change, but the price at checkout is the price you pay. Product photos are representative; small color variations can occur. If we can't fulfill an order (for example, an item goes out of stock with our supplier), we'll tell you right away and refund you in full. Nothing in these terms limits your rights under consumer protection law.</p>
+
+  <h2 id="contact">Business information</h2>
+  <div class="box">
+    <p><b data-s="businessName"></b><br><span data-s="businessAddress"></span><br><a data-mail><span data-s="email"></span></a></p>
+  </div>
+</main>
+</body>
+</html>

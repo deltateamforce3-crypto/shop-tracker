@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contact us</title>
+<link rel="stylesheet" href="styles.css">
+<script src="config.js"></script>
+<script src="products.js"></script>
+<script src="store.js"></script>
+</head>
+<body data-page="contact">
+<main class="wrap">
+  <h1>Contact us</h1>
+  <div class="two">
+    <div>
+      <p class="lead">A real person reads every message, and we reply within 1 business day.</p>
+      <div class="box">
+        <p><b>Email</b><br><a data-mail><span data-s="email"></span></a></p>
+        <p><b>Business address</b><br><span data-s="businessName"></span><br><span data-s="businessAddress"></span></p>
+        <p class="small muted">This is our office address, not a returns address. Please email us before sending anything back.</p>
+      </div>
+    </div>
+    <form id="contact-form" class="box" method="POST">
+      <label class="field">Your name<input name="name" required autocomplete="name"></label>
+      <label class="field">Email<input name="email" type="email" required autocomplete="email"></label>
+      <label class="field">Order number (if you have one)<input name="order"></label>
+      <label class="field">Message<textarea name="message" required></textarea></label>
+      <button class="btn wide">Send message</button>
+    </form>
+  </div>
+
+  <section id="faq" class="prose">
+    <h2>Frequently asked questions</h2>
+    <details><summary>How long will my order take?</summary><p>Most orders arrive in <span data-s="total"></span> business days: <span data-s="processing"></span> days to process, then <span data-s="transit"></span> days in transit. You'll get a tracking number by email when it ships.</p></details>
+    <details><summary>Why does shipping take longer than some stores?</summary><p>Our products ship straight from our fulfillment partners instead of a single local warehouse. That keeps prices down. We show realistic delivery dates on every product so there are no surprises.</p></details>
+    <details><summary>Do I need a PayPal account?</summary><p>No. At checkout you can pay as a guest with any major credit or debit card on PayPal's secure page.</p></details>
+    <details><summary>What if my item arrives damaged?</summary><p>Email us a photo within <span data-s="returnDays"></span> days of delivery and we'll send a replacement or refund you in full. You won't need to send it back.</p></details>
+    <details><summary>Can I change or cancel my order?</summary><p>Yes, if you email us within 12 hours of ordering. After that it may already be on its way to our fulfillment partner.</p></details>
+    <details><summary>Where do you ship?</summary><p>We currently ship to <span data-s="shipsTo"></span>.</p></details>
+  </section>
+</main>
+</body>
+</html>
