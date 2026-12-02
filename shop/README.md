@@ -1,56 +1,47 @@
-# Your dropshipping store
+# Price tracker & deal alerts
 
-A simple, fast store that needs no server, no database, and no monthly fees. Customers browse, add to cart, and pay on PayPal's secure checkout. You then order the item from your supplier and ship it to the customer's address.
+A simple, free website that tracks prices on products you pick, shows each one's price history, and alerts visitors when prices drop. It needs no server or database, and it doesn't sell anything: product links send people to Amazon and other stores, where you can earn affiliate commissions.
 
-## Get it running in 4 steps
+## How visitors use it
 
-1. **Edit `config.js`.** Set your store name, support email, business name and address, and your shipping times. Be honest about delivery times: slow shipping you warned people about is fine, slow shipping you hid is what gets chargebacks and bad reviews.
-2. **Edit `products.js`.** Replace the sample products with what you sell. Add a photo with `image: "images/your-photo.jpg"` (create an `images/` folder) or a supplier's image URL you're allowed to use. Use `supplier` to note where you order each item; customers never see it.
-3. **Turn on payments.** Put your PayPal **business** account email in `paypalEmail`. Until then the store shows a yellow "demo mode" bar and nobody can be charged. Customers can pay with a card without a PayPal account.
-4. **Publish it.** Any static host works. The easiest free ones:
-   - **Netlify Drop**: drag the `shop` folder onto https://app.netlify.com/drop
-   - **GitHub Pages**: push this repo, then Settings → Pages
-   - **Render**: add a Static Site pointing at the `shop` folder
+- **Category sections** on the home page, plus a **Today's deals** section and a personal **Watchlist**.
+- **Tap a product's name** (or its "View on Amazon" button) to go to the store.
+- **Tap a product's picture** to open a viewer with its current price, lowest/average/highest price, a price-history chart, a description, and links to compare at other stores.
+- **Tap the bell** to watch a product, or set a target price in the viewer. Visitors can also turn on "Alert me about every new deal".
 
-   Then buy a domain name (about $12/year) and connect it. A real domain matters a lot for trust.
+## Set it up
 
-## When an order comes in
+1. **Edit `config.js`:** site name, contact email, your Amazon Associates ID (`amazonTag`) if you have one, and what counts as a deal.
+2. **Edit `products.js`:** add the products you want to track. For each one, add a link to the exact product page (`links`) and a photo you're allowed to use (`image`). Without `links`, the site links to a store search for the product name.
+3. **Replace the sample prices.** The prices included are made-up examples, and the site shows a "Sample data" banner until you set `sampleData: false`. Only do that once the history holds prices you've actually seen. Calling something a deal based on invented prices is misleading to visitors.
+4. **Publish it** on any static host: drag the `shop` folder onto https://app.netlify.com/drop, or use GitHub Pages.
 
-1. PayPal emails you with the items, the customer's shipping address, and the payment.
-2. Order the same item(s) from your supplier, using **the customer's address** as the shipping address.
-3. When the supplier gives you a tracking number, email it to the customer. (In PayPal you can also add tracking to the transaction, which protects you in disputes.)
+## Keeping prices up to date
 
-## What makes people trust a store (already built in)
+When a price changes, add a line to the end of that product's `history` and update `pricesUpdated` in `config.js`:
 
-- A real contact email, business address, and clear shipping, returns, privacy, and terms pages
-- Realistic delivery dates on every product and in the cart
-- Clear prices, shipping shown before checkout, no surprise fees
-- A well-known payment processor, so customers never type card details into your site
+```js
+history: [ ..., ["2026-12-09", 49.99] ],
+```
 
-**Things to avoid**, because they destroy trust and many are illegal (FTC rules in the US, similar laws elsewhere): fake reviews or testimonials, fake "only 2 left!" stock counters, fake countdown timers, made-up "was $99" prices, and hiding where products ship from. Use `compareAt` only for a price you really charged before. Once you have real customers, ask them for reviews and add those.
+Anyone who watched that product gets alerted the next time they open the site.
 
-## Before you launch
+**Doing this by hand gets slow past a few dozen products.** The next step up is a small script that checks prices on a schedule and updates `products.js` for you. For Amazon, the legitimate way to get prices is the Product Advertising API, which you get access to through Amazon Associates. Scraping Amazon's pages breaks their terms.
 
-- Read `policies.html` and change anything that doesn't match how you'll actually operate. These are a sensible starting template, not legal advice.
-- Place a real test order to yourself with a cheap item, start to finish.
-- Check your supplier's real shipping times and update `processingDays` / `shippingDays`.
-- Check whether you need to collect sales tax where you sell. PayPal can add tax in your PayPal account settings.
-- Optional: create a free form at https://formspree.io and put its ID in `formspreeId` so the contact form emails you directly.
+## Things to know
 
-## Outgrowing this
-
-If you start getting steady orders, a hosted platform like Shopify connects directly to suppliers (orders forward automatically, tracking syncs back) and handles tax and discount codes. Your products and policies here will move over easily.
+- **Amazon's rules on showing prices:** the Amazon Associates agreement only allows showing Amazon prices that came from their API and were refreshed within the last 24 hours. Until you use the API, either keep prices up to date or use your own tracked prices for other stores. Read the current Associates Operating Agreement before you launch.
+- **Disclose affiliate links.** The footer and the How it works page already do this, as US law and Amazon require.
+- **Alerts and their limits:** alerts run in the visitor's browser when they open the site. They pop up as notifications if the visitor allowed them, and show at the top of the home page either way. To alert people while the site is closed, you'd need email or push notifications sent by a server. The easy version is to set `formspreeId` so visitors can sign up by email, then email that list when deals drop.
+- Watchlists are saved per browser (in `localStorage`). Nothing is sent to you.
 
 ## Files
 
 | File | What it is |
 | --- | --- |
-| `config.js` | Store settings, the one file to edit first |
-| `products.js` | Your product catalog |
-| `index.html` | Home page and product grid |
-| `product.html` | Product detail page |
-| `cart.html` | Cart and checkout |
-| `thanks.html` | Shown after a successful payment |
-| `policies.html` | Shipping, returns, privacy, and terms |
+| `config.js` | Site settings, the one file to edit first |
+| `products.js` | Tracked products and their price history |
+| `index.html` | Home page: deals, categories, watchlist, product viewer |
+| `about.html` | How it works, deal rules, affiliate disclosure, privacy |
 | `contact.html` | Contact form and FAQ |
 | `store.js`, `styles.css` | Shared logic and design (no need to touch) |

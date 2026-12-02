@@ -1,37 +1,36 @@
 // =====================================================================
-//  STORE SETTINGS: edit this file first. Everything else reads from it.
+//  SITE SETTINGS: edit this file first. Everything else reads from it.
 // =====================================================================
 window.STORE = {
-  name: "Everyday Goods Co.",
-  tagline: "Useful, well-made things for everyday life, shipped to your door.",
+  name: "Everyday Deals",
+  tagline: "Track prices on everyday things and get alerted when they drop.",
 
-  // Where customers reach you. Use a real inbox you check daily.
+  // Where visitors reach you.
   email: "support@example.com",
-
-  // Shown on the policy pages. Online stores are usually required to list a
-  // real business name and contact address.
-  businessName: "Everyday Goods Co.",
-  businessAddress: "123 Example Street, Your City, ST 00000, USA",
 
   currency: "USD",
   locale: "en-US",
 
-  // ---- Checkout -------------------------------------------------------
-  // Put your PayPal *business* account email here to turn on real checkout.
-  // Leave it blank and the store runs in demo mode (nobody can be charged).
-  paypalEmail: "",
+  // Show a banner saying the prices are sample data. Set to false once
+  // products.js holds real prices you've tracked yourself.
+  sampleData: true,
 
-  // ---- Shipping (be honest: dropshipped items take longer) ------------
-  shippingFlat: 4.99,       // charged when the order is under the threshold
-  freeShippingOver: 35,     // set to 0 to turn off free shipping
-  processingDays: [1, 3],   // business days before the supplier ships
-  shippingDays: [7, 15],    // business days in transit
-  shipsTo: "the United States and Canada",
+  // When you last checked prices (shown on the site so visitors know how fresh
+  // the data is). Format: YYYY-MM-DD
+  pricesUpdated: "2026-12-02",
 
-  // ---- Returns ---------------------------------------------------------
-  returnDays: 30,
+  // ---- Affiliate links (optional) --------------------------------------
+  // Your Amazon Associates tracking ID, e.g. "yourname-20". It is added to
+  // every amazon.com link so you earn a commission. Leave blank for none.
+  amazonTag: "",
 
-  // Optional: a free https://formspree.io form ID (e.g. "xyzabcd") so the
-  // contact form sends you email. Blank = the form opens the visitor's email app.
+  // ---- What counts as a deal -------------------------------------------
+  dealPercent: 15, // a price at least this % below the item's average price
+  // ...or within this % of its all-time low also counts as a deal
+  nearLowPercent: 2,
+
+  // Optional: a free https://formspree.io form ID so visitors can sign up to
+  // get deal alerts by email (you then email the list when prices drop).
+  // Blank = the email signup box is hidden.
   formspreeId: "",
 };

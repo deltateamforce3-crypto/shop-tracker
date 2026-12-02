@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How it works</title>
+<link rel="stylesheet" href="styles.css">
+<script src="config.js"></script>
+<script src="products.js"></script>
+<script src="store.js"></script>
+</head>
+<body data-page="about">
+<main class="wrap prose">
+  <h1>How it works</h1>
+  <p class="lead"><span data-s="name"></span> tracks the prices of <span data-s="count"></span> everyday products so you can see whether today's price is actually a good one before you buy.</p>
+
+  <h2 id="tracking">Where the prices come from</h2>
+  <p>We check each product's price at the store and record it whenever it changes. Every product's picture opens its full price history: the current price, its lowest, average and highest prices, and a chart of every change. Prices were last checked on <span data-s="updated"></span>.</p>
+  <p>Stores change prices often, sometimes several times a day, so the price at the store may be different from what you see here. The store's price at checkout is the one that counts.</p>
+
+  <h2 id="deals">What counts as a deal</h2>
+  <p>We mark something as a deal when its price is at least <span data-s="dealPercent"></span> below its average price, or within <span data-s="nearLow"></span> of the lowest price we've tracked. The average is weighted by time, so a price that only lasted one day doesn't count as much as one that lasted a month. We never make up "original" prices.</p>
+
+  <h2 id="alerts">Price-drop alerts</h2>
+  <ul>
+    <li><b>Watch an item:</b> tap the bell on any product, or open its price history and set the price you'd like to pay. Leave it empty to be alerted about any drop.</li>
+    <li><b>Every deal:</b> turn on "Alert me about every new deal" on the home page.</li>
+    <li><b>How you're alerted:</b> if you allow notifications, your browser shows one when you open the site and a price has dropped. Either way, drops appear at the top of the home page.</li>
+    <li>Your watchlist is saved in this browser only. It won't follow you to another device, and clearing your browser data removes it.</li>
+  </ul>
+
+  <h2 id="disclosure">Affiliate disclosure</h2>
+  <p>We don't sell anything ourselves. Product names and "View" buttons take you to stores like Amazon, Walmart, Target and eBay. Some of those links are affiliate links: if you buy something, we may earn a small commission at no extra cost to you. It never changes which products we track or what we call a deal.</p>
+  <p data-if-amazon>As an Amazon Associate we earn from qualifying purchases.</p>
+
+  <h2 id="privacy">Privacy</h2>
+  <p>We don't have accounts and don't collect your personal information. Your watchlist and alert settings stay in your own browser. When you click through to a store, that store's own privacy policy applies. If you email us, we use your address only to reply.</p>
+
+  <h2>Questions?</h2>
+  <p><a href="contact.html">Contact us</a> or email <a data-mail><span data-s="email"></span></a>.</p>
+</main>
+</body>
+</html>

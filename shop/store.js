@@ -1,78 +1,95 @@
-// Shared store logic: header/footer, cart, and each page's rendering.
-// You normally don't need to edit this file; change config.js and products.js.
+// Shared site logic: header/footer, product sections, the product viewer with
+// price history, and deal alerts. You normally don't need to edit this file;
+// change config.js and products.js instead.
 (function () {
   const S = window.STORE;
   const P = window.PRODUCTS;
   const $ = (sel, el = document) => el.querySelector(sel);
+  const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const money = (n) => new Intl.NumberFormat(S.locale, { style: "currency", currency: S.currency }).format(n);
+  const day = (iso) => new Date(iso + "T12:00:00");
+  const fmtDate = (iso, opts = { month: "short", day: "numeric" }) => day(iso).toLocaleDateString(S.locale, opts);
   const byId = (id) => P.find((p) => p.id === id);
-  const demo = !S.paypalEmail;
+  const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-  // ---------- Cart (saved in the visitor's browser) ----------
-  const KEY = "shop-cart-v1";
-  const cart = {
-    get() {
-      try { return (JSON.parse(localStorage.getItem(KEY)) || []).filter((i) => byId(i.id)); } catch { return []; }
-    },
-    set(items) {
-      try { localStorage.setItem(KEY, JSON.stringify(items)); } catch {}
-      updateCount();
-    },
-    add(id, option, qty) {
-      const items = cart.get();
-      const hit = items.find((i) => i.id === id && i.option === option);
-      if (hit) hit.qty = Math.min(hit.qty + qty, 20); else items.push({ id, option, qty });
-      cart.set(items);
-    },
-    count() { return cart.get().reduce((n, i) => n + i.qty, 0); },
+  // ---------- Saved in the visitor's browser ----------
+  const store = {
+    get(k, d) { try { return JSON.parse(localStorage.getItem("deals-" + k)) ?? d; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem("deals-" + k, JSON.stringify(v)); } catch {} },
   };
-  function totals(items) {
-    const subtotal = items.reduce((s, i) => s + byId(i.id).price * i.qty, 0);
-    const free = S.freeShippingOver > 0 && subtotal >= S.freeShippingOver;
-    const shipping = items.length === 0 || free ? 0 : S.shippingFlat;
-    return { subtotal, shipping, total: subtotal + shipping };
+  const watches = () => store.get("watches", {}); // { id: { target: number|null, seen: number } }
+
+  // ---------- Price math ----------
+  function stats(p) {
+    const h = p.history;
+    const prices = h.map((x) => x[1]);
+    const cur = prices[prices.length - 1];
+    const low = Math.min(...prices), high = Math.max(...prices);
+    // Time-weighted average: each price counts for as long as it lasted.
+    const end = day(S.pricesUpdated > h[h.length - 1][0] ? S.pricesUpdated : h[h.length - 1][0]).getTime() + 864e5;
+    let sum = 0, span = 0;
+    h.forEach(([d, v], i) => {
+      const a = day(d).getTime(), b = i + 1 < h.length ? day(h[i + 1][0]).getTime() : end;
+      sum += v * (b - a); span += b - a;
+    });
+    const avg = span ? sum / span : cur;
+    let prev = null;
+    for (let i = h.length - 2; i >= 0; i--) if (h[i][1] !== cur) { prev = { price: h[i][1], since: h[i + 1][0] }; break; }
+    const belowAvg = ((avg - cur) / avg) * 100;
+    const atLow = low < high && cur <= low * (1 + S.nearLowPercent / 100);
+    const deal = low < high && (belowAvg >= S.dealPercent || atLow);
+    return { cur, low, high, avg, prev, belowAvg, atLow, deal, since: h[0][0] };
+  }
+  function badge(st) {
+    if (st.low < st.high && st.cur === st.low) return `<span class="badge">Lowest price tracked</span>`;
+    if (st.deal) return `<span class="badge">${Math.round(st.belowAvg)}% below average</span>`;
+    return "";
+  }
+  function change(st) {
+    if (!st.prev) return `<span class="chg muted">No change since ${fmtDate(st.since)}</span>`;
+    const d = st.cur - st.prev.price;
+    return d < 0
+      ? `<span class="chg down">↓ ${money(-d)} on ${fmtDate(st.prev.since)}</span>`
+      : `<span class="chg up">↑ ${money(d)} on ${fmtDate(st.prev.since)}</span>`;
   }
 
-  // ---------- Delivery estimate in business days ----------
-  function addBusinessDays(date, n) {
-    const d = new Date(date);
-    while (n > 0) { d.setDate(d.getDate() + 1); if (d.getDay() % 6 !== 0) n--; }
-    return d;
+  // ---------- Store links ----------
+  function withTag(url) {
+    try {
+      const u = new URL(url);
+      if (S.amazonTag && /(^|\.)amazon\./.test(u.hostname)) u.searchParams.set("tag", S.amazonTag);
+      return u.toString();
+    } catch { return url; }
   }
-  function deliveryWindow() {
-    const fmt = (d) => d.toLocaleDateString(S.locale, { month: "short", day: "numeric" });
-    const now = new Date();
-    const a = addBusinessDays(now, S.processingDays[0] + S.shippingDays[0]);
-    const b = addBusinessDays(now, S.processingDays[1] + S.shippingDays[1]);
-    return `${fmt(a)} – ${fmt(b)}`;
+  function links(p) {
+    const q = encodeURIComponent(p.search || p.name);
+    const own = p.links && p.links.length ? p.links : [{ store: "Amazon", url: `https://www.amazon.com/s?k=${q}` }];
+    const more = [
+      ["Amazon", `https://www.amazon.com/s?k=${q}`],
+      ["Walmart", `https://www.walmart.com/search?q=${q}`],
+      ["Target", `https://www.target.com/s?searchTerm=${q}`],
+      ["eBay", `https://www.ebay.com/sch/i.html?_nkw=${q}`],
+    ].filter(([s]) => !own.some((o) => o.store === s)).map(([store, url]) => ({ store, url }));
+    return [...own, ...more].map((l) => ({ ...l, url: withTag(l.url) }));
   }
+  const ext = 'target="_blank" rel="noopener sponsored nofollow"';
+  const ARROW = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>';
+  const BELL = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>';
+  const CHART = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17h5v-5h5v-4h8"/></svg>';
 
-  // ---------- Shared chrome ----------
-  const ICON = {
-    bag: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>',
-    truck: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></svg>',
-    lock: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
-    undo: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>',
-    chat: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg>',
-  };
-
+  // ---------- Header & footer ----------
   function header() {
-    const bar = S.freeShippingOver > 0
-      ? `Free shipping on orders over ${money(S.freeShippingOver)} · ${S.returnDays}-day returns`
-      : `${S.returnDays}-day returns · Secure checkout`;
     return `
-      ${demo ? '<div class="demo">Demo mode: checkout isn\'t connected yet, so no one can be charged. Add your PayPal email in config.js to go live.</div>' : ""}
-      <div class="announce">${esc(bar)}</div>
+      ${S.sampleData ? '<div class="demo">Sample data: these prices are examples for the demo, not real store prices.</div>' : ""}
       <header class="site-header"><div class="wrap head-row">
         <a class="logo" href="index.html">${esc(S.name)}</a>
         <nav class="nav">
-          <a href="index.html#shop">Shop</a>
-          <a href="policies.html#shipping">Shipping</a>
-          <a href="policies.html#returns">Returns</a>
-          <a href="contact.html">Contact</a>
+          <a href="index.html#deals">Deals</a>
+          <a href="index.html#categories">Categories</a>
+          <a href="about.html">How it works</a>
         </nav>
-        <a class="cart-link" href="cart.html" aria-label="Cart">${ICON.bag}<span class="count" id="cart-count">0</span></a>
+        <a class="cart-link" href="index.html#watchlist" aria-label="Your watchlist">${BELL}<span class="count" id="watch-count">0</span></a>
       </div></header>`;
   }
   function footer() {
@@ -81,222 +98,406 @@
         <div>
           <div class="logo">${esc(S.name)}</div>
           <p class="muted">${esc(S.tagline)}</p>
-          <p class="muted">Questions? <a href="mailto:${esc(S.email)}">${esc(S.email)}</a></p>
+          <p class="muted">Prices last checked ${fmtDate(S.pricesUpdated, { month: "long", day: "numeric", year: "numeric" })}. Prices change often, so check the store for the current price.</p>
         </div>
-        <div><h4>Shop</h4><a href="index.html#shop">All products</a><a href="cart.html">Cart</a></div>
-        <div><h4>Help</h4>
-          <a href="policies.html#shipping">Shipping</a><a href="policies.html#returns">Returns &amp; refunds</a>
-          <a href="contact.html">Contact us</a><a href="contact.html#faq">FAQ</a></div>
-        <div><h4>Legal</h4><a href="policies.html#privacy">Privacy policy</a><a href="policies.html#terms">Terms of service</a></div>
+        <div><h4>Browse</h4><a href="index.html#deals">Today's deals</a><a href="index.html#categories">Categories</a><a href="index.html#watchlist">Your watchlist</a></div>
+        <div><h4>About</h4><a href="about.html">How it works</a><a href="about.html#disclosure">Affiliate disclosure</a><a href="about.html#privacy">Privacy</a><a href="contact.html">Contact</a></div>
       </div>
-      <div class="wrap foot-base muted">© ${new Date().getFullYear()} ${esc(S.businessName)} · Payments processed securely by PayPal. We never see or store your card details.</div>
+      <div class="wrap foot-base muted">© ${new Date().getFullYear()} ${esc(S.name)} · ${S.amazonTag ? "As an Amazon Associate we earn from qualifying purchases. " : ""}We may earn a commission from links on this site, at no extra cost to you. We don't sell products ourselves.</div>
       </footer>`;
   }
   function updateCount() {
-    const el = $("#cart-count");
+    const el = $("#watch-count");
     if (!el) return;
-    const n = cart.count();
+    const n = Object.keys(watches()).filter(byId).length;
     el.textContent = n;
     el.hidden = n === 0;
   }
+  let toastEl = null;
   function toast(msg) {
     let t = $("#toast");
-    if (!t) { t = document.createElement("div"); t.id = "toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }
+    if (!t) t = toastEl;
+    if (!t) { t = toastEl = document.createElement("div"); t.id = "toast"; t.setAttribute("role", "status"); }
+    const dlg = $("#viewer");
+    (dlg && dlg.open ? dlg : document.body).appendChild(t); // stay above an open viewer
     t.innerHTML = msg;
     t.classList.add("show");
     clearTimeout(t._h);
-    t._h = setTimeout(() => t.classList.remove("show"), 3200);
+    t._h = setTimeout(() => t.classList.remove("show"), 3600);
   }
 
-  const thumb = (p, cls = "") => p.image
-    ? `<div class="ph ${cls}"><img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy"></div>`
-    : `<div class="ph ${cls}" style="background:${esc(p.color || "#eee")}"><span aria-hidden="true">${p.emoji || "📦"}</span></div>`;
-  const priceTag = (p) => `<span class="price">${money(p.price)}</span>${p.compareAt > p.price ? ` <s class="muted">${money(p.compareAt)}</s>` : ""}`;
+  // ---------- Pieces ----------
+  const pic = (p) => p.image
+    ? `<img src="${esc(p.image)}" alt="" loading="lazy">`
+    : `<span class="emoji" aria-hidden="true">${p.emoji || "📦"}</span>`;
 
-  const trustRow = () => `
-    <div class="trust">
-      <div>${ICON.truck}<div><b>Tracked shipping</b><span>Tracking number emailed when your order ships</span></div></div>
-      <div>${ICON.undo}<div><b>${S.returnDays}-day returns</b><span>Not happy? We'll make it right</span></div></div>
-      <div>${ICON.lock}<div><b>Secure checkout</b><span>Pay with PayPal or card through PayPal</span></div></div>
-      <div>${ICON.chat}<div><b>Real support</b><span>Replies within 1 business day</span></div></div>
-    </div>`;
+  function spark(p) {
+    const h = p.history, w = 96, ht = 28;
+    const t0 = day(h[0][0]).getTime(), t1 = Math.max(day(S.pricesUpdated).getTime(), day(h[h.length - 1][0]).getTime());
+    const st = stats(p), lo = st.low, hi = st.high === lo ? lo + 1 : st.high;
+    const x = (d) => ((day(d).getTime() - t0) / (t1 - t0 || 1)) * (w - 4) + 2;
+    const y = (v) => ht - 3 - ((v - lo) / (hi - lo)) * (ht - 6);
+    let d = `M${x(h[0][0])},${y(h[0][1])}`;
+    h.forEach(([dt, v], i) => { if (i) d += `H${x(dt)}V${y(v)}`; });
+    d += `H${w - 2}`;
+    return `<svg class="spark" width="${w}" height="${ht}" viewBox="0 0 ${w} ${ht}" aria-hidden="true"><path d="${d}"/><circle cx="${w - 2}" cy="${y(st.cur)}" r="2.5"/></svg>`;
+  }
+
+  function watchBtn(p) {
+    const on = !!watches()[p.id];
+    return `<button class="watch${on ? " on" : ""}" data-watch="${esc(p.id)}" aria-pressed="${on}" title="${on ? "Stop watching" : "Alert me when the price drops"}" aria-label="${on ? "Stop watching" : "Watch"} ${esc(p.name)}">${BELL}</button>`;
+  }
+
+  function card(p) {
+    const st = stats(p), main = links(p)[0];
+    return `
+      <article class="card" data-id="${esc(p.id)}">
+        <button class="ph" data-view="${esc(p.id)}" style="background:${esc(p.color || "#eee")}" aria-label="Open price history and details for ${esc(p.name)}">
+          ${pic(p)}${badge(st)}<span class="peek">${CHART} Price history</span>
+        </button>
+        <div class="card-body">
+          <a class="title" href="${esc(main.url)}" ${ext}>${esc(p.name)} ${ARROW}</a>
+          <div class="price-row"><span class="price">${money(st.cur)}</span>${spark(p)}</div>
+          <div class="small">${change(st)}</div>
+          <div class="small muted">Avg ${money(st.avg)} · Low ${money(st.low)}</div>
+          <div class="actions">
+            <a class="btn sm" href="${esc(main.url)}" ${ext} aria-label="View ${esc(p.name)} on ${esc(main.store)}">View<span class="on-store">&nbsp;on ${esc(main.store)}</span> ${ARROW}</a>
+            ${watchBtn(p)}
+          </div>
+        </div>
+      </article>`;
+  }
+
+  // ---------- Price history chart (single series, step line) ----------
+  function chart(p) {
+    const h = p.history, st = stats(p);
+    const W = 640, H = 240, m = { t: 16, r: 16, b: 28, l: 52 };
+    const iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const endIso = S.pricesUpdated > h[h.length - 1][0] ? S.pricesUpdated : h[h.length - 1][0];
+    const t0 = day(h[0][0]).getTime(), t1 = day(endIso).getTime();
+    // "Nice" y-axis from just under the low to just over the high.
+    const span = Math.max(st.high - st.low, st.high * 0.1);
+    const stepRaw = span / 3, mag = Math.pow(10, Math.floor(Math.log10(stepRaw)));
+    const step = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((s) => s >= stepRaw);
+    const y0 = Math.floor((st.low - step * 0.5) / step) * step, y1 = Math.ceil((st.high + step * 0.25) / step) * step;
+    const x = (t) => m.l + ((t - t0) / (t1 - t0 || 1)) * iw;
+    const y = (v) => m.t + ih - ((v - Math.max(0, y0)) / (y1 - Math.max(0, y0))) * ih;
+    const ticks = [];
+    for (let v = Math.max(0, y0); v <= y1 + 1e-9; v += step) ticks.push(v);
+    // Month labels on the x-axis.
+    const months = [];
+    const c = new Date(t0); c.setDate(1); c.setMonth(c.getMonth() + 1);
+    while (c.getTime() <= t1) { months.push(c.getTime()); c.setMonth(c.getMonth() + 1); }
+    let line = `M${x(t0)},${y(h[0][1])}`;
+    h.forEach(([d, v], i) => { if (i) line += `H${x(day(d).getTime())}V${y(v)}`; });
+    line += `H${x(t1)}`;
+    const area = `${line}V${m.t + ih}H${x(t0)}Z`;
+    const lowPt = h.find(([, v]) => v === st.low);
+    const lowX = x(day(lowPt[0]).getTime()), lowY = y(st.low);
+    const showLow = st.low < st.high;
+    return `
+      <div class="chart" data-chart="${esc(p.id)}">
+        <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Price history for ${esc(p.name)}: currently ${money(st.cur)}, lowest ${money(st.low)}, highest ${money(st.high)}.">
+          ${ticks.map((v) => `<line class="grid" x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${money(v).replace(/\.00$/, "")}</text>`).join("")}
+          ${months.map((t) => `<text class="axis" x="${x(t)}" y="${H - 8}" text-anchor="middle">${new Date(t).toLocaleDateString(S.locale, { month: "short" })}</text>`).join("")}
+          <path class="area" d="${area}"/>
+          <path class="line" d="${line}"/>
+          ${showLow ? `<circle class="dot low" cx="${lowX}" cy="${lowY}" r="4.5"/><text class="axis lbl" x="${Math.min(Math.max(lowX, m.l + 60), W - m.r - 64)}" y="${Math.min(lowY + 18, m.t + ih - 4)}" text-anchor="middle">Low ${money(st.low)}</text>` : ""}
+          <circle class="dot" cx="${x(t1)}" cy="${y(st.cur)}" r="4.5"/>
+          <g class="hover" hidden><line class="cross" y1="${m.t}" y2="${m.t + ih}"/><circle class="dot" r="4.5"/></g>
+          <rect class="hit" x="${m.l}" y="${m.t}" width="${iw}" height="${ih}" fill="transparent"/>
+        </svg>
+        <div class="tip" hidden></div>
+      </div>`;
+    // Hover handled in wireChart().
+  }
+  function wireChart(root, p) {
+    const box = $(".chart", root), svg = $("svg", box), tip = $(".tip", box), g = $(".hover", svg);
+    const h = p.history, W = 640, m = { l: 52, r: 16 };
+    const endIso = S.pricesUpdated > h[h.length - 1][0] ? S.pricesUpdated : h[h.length - 1][0];
+    const t0 = day(h[0][0]).getTime(), t1 = day(endIso).getTime();
+    const lineEl = $(".line", svg);
+    const move = (e) => {
+      const r = svg.getBoundingClientRect();
+      const sx = ((e.clientX - r.left) / r.width) * W;
+      const t = t0 + ((sx - m.l) / (W - m.l - m.r)) * (t1 - t0);
+      let i = 0;
+      while (i + 1 < h.length && day(h[i + 1][0]).getTime() <= t) i++;
+      const v = h[i][1];
+      const nextIso = i + 1 < h.length ? h[i + 1][0] : null;
+      const px = Math.min(Math.max(sx, m.l), W - m.r);
+      // Find y for this price from the rendered line's geometry via its scale.
+      const ys = [...lineEl.getAttribute("d").matchAll(/V([\d.]+)/g)].map((a) => +a[1]);
+      const yFirst = +lineEl.getAttribute("d").match(/^M[\d.]+,([\d.]+)/)[1];
+      const py = i === 0 ? yFirst : ys[i - 1];
+      g.hidden = false;
+      $(".cross", g).setAttribute("x1", px); $(".cross", g).setAttribute("x2", px);
+      $("circle", g).setAttribute("cx", px); $("circle", g).setAttribute("cy", py);
+      tip.hidden = false;
+      tip.innerHTML = `<b>${money(v)}</b><span>${fmtDate(h[i][0])}${nextIso ? " – " + fmtDate(nextIso) : " – now"}</span>`;
+      const left = (px / W) * r.width;
+      tip.style.left = Math.min(Math.max(left, 70), r.width - 70) + "px";
+    };
+    const hide = () => { g.hidden = true; tip.hidden = true; };
+    svg.addEventListener("pointermove", move);
+    svg.addEventListener("pointerdown", move);
+    svg.addEventListener("pointerleave", hide);
+  }
+
+  // ---------- Product viewer ----------
+  function openViewer(id, push = true) {
+    const p = byId(id);
+    if (!p) return;
+    const st = stats(p), ls = links(p), w = watches()[p.id];
+    let dlg = $("#viewer");
+    if (!dlg) {
+      dlg = document.createElement("dialog");
+      dlg.id = "viewer";
+      document.body.appendChild(dlg);
+      dlg.addEventListener("click", (e) => { if (e.target === dlg || e.target.closest("[data-close]")) dlg.close(); });
+      dlg.addEventListener("close", () => { if (location.hash.startsWith("#p=")) history.replaceState(null, "", location.pathname + location.search); document.body.classList.remove("noscroll"); });
+    }
+    dlg.innerHTML = `
+      <div class="viewer">
+        <button class="close" data-close aria-label="Close">×</button>
+        <div class="v-top">
+          <div class="ph v-ph" style="background:${esc(p.color || "#eee")}">${pic(p)}</div>
+          <div>
+            <p class="small muted">${esc(p.category)}</p>
+            <h2>${esc(p.name)}</h2>
+            <div class="v-price"><span class="price">${money(st.cur)}</span>${badge(st)}</div>
+            <div class="small">${change(st)}</div>
+            <div class="buy">
+              <a class="btn" href="${esc(ls[0].url)}" ${ext}>${ls[0].url.includes("/s?") || ls[0].url.includes("search") ? "Find" : "Buy"} on ${esc(ls[0].store)} ${ARROW}</a>
+              <p class="small muted">Also check: ${ls.slice(1).map((l) => `<a href="${esc(l.url)}" ${ext}>${esc(l.store)}</a>`).join(" · ")}</p>
+            </div>
+          </div>
+        </div>
+        <div class="stats">
+          <div><span>Current</span><b>${money(st.cur)}</b></div>
+          <div><span>Lowest</span><b>${money(st.low)}</b></div>
+          <div><span>Average</span><b>${money(st.avg)}</b></div>
+          <div><span>Highest</span><b>${money(st.high)}</b></div>
+        </div>
+        <h3>Price history <span class="small muted">since ${fmtDate(st.since, { month: "short", day: "numeric", year: "numeric" })}</span></h3>
+        ${chart(p)}
+        <details class="table-view"><summary class="small">Show as table</summary>
+          <table><thead><tr><th>Date</th><th>Price</th></tr></thead><tbody>
+          ${[...p.history].reverse().map(([d, v]) => `<tr><td>${fmtDate(d, { month: "short", day: "numeric", year: "numeric" })}</td><td>${money(v)}</td></tr>`).join("")}
+          </tbody></table></details>
+        <div class="watch-box">
+          <div>${BELL}</div>
+          <form id="watch-form">
+            <b>${w ? "You're watching this item" : "Get an alert when the price drops"}</b>
+            <label class="small">Alert me when it's at or below
+              <span class="money-in"><input id="target" type="number" min="0" step="0.01" inputmode="decimal" placeholder="any drop" value="${w && w.target != null ? w.target : ""}"></span>
+            </label>
+            <div class="row-btns">
+              <button class="btn sm">${w ? "Update alert" : "Watch this item"}</button>
+              ${w ? `<button type="button" class="link small" id="unwatch">Stop watching</button>` : ""}
+            </div>
+            <p class="small muted">Leave the box empty to be alerted about any price drop.</p>
+          </form>
+        </div>
+        <h3>About this product</h3>
+        <p>${esc(p.description)}</p>
+        <ul>${(p.details || []).map((d) => `<li>${esc(d)}</li>`).join("")}</ul>
+        <p class="small muted">Prices last checked ${fmtDate(S.pricesUpdated, { month: "long", day: "numeric" })}. The store's price may be different now.</p>
+      </div>`;
+    if (toastEl) dlg.appendChild(toastEl); // re-rendering removed it
+    wireChart(dlg, p);
+    $("#watch-form", dlg).addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const raw = $("#target", dlg).value.trim();
+      const target = raw === "" ? null : Math.max(0, parseFloat(raw));
+      await setWatch(p.id, Number.isFinite(target) ? target : null);
+      openViewer(p.id, false);
+    });
+    const un = $("#unwatch", dlg);
+    if (un) un.addEventListener("click", () => { setWatch(p.id, undefined); openViewer(p.id, false); });
+    if (!dlg.open) { dlg.showModal(); document.body.classList.add("noscroll"); dlg.scrollTop = 0; }
+    if (push) history.replaceState(null, "", "#p=" + encodeURIComponent(p.id));
+  }
+
+  // ---------- Watching & alerts ----------
+  async function askPermission() {
+    if (!("Notification" in window)) return "unsupported";
+    if (Notification.permission === "default") {
+      try { return await Notification.requestPermission(); } catch { return "denied"; }
+    }
+    return Notification.permission;
+  }
+  async function setWatch(id, target) {
+    const all = watches();
+    if (target === undefined) {
+      delete all[id];
+      store.set("watches", all);
+      toast("Stopped watching.");
+    } else {
+      all[id] = { target, seen: stats(byId(id)).cur };
+      store.set("watches", all);
+      const perm = await askPermission();
+      const how = perm === "granted" ? "You'll get a notification" : "You'll see an alert at the top of this page";
+      toast(`Watching. ${how} when the price drops${target != null ? " to " + money(target) + " or less" : ""}.`);
+    }
+    updateCount();
+    refreshWatchUI();
+  }
+  function refreshWatchUI() {
+    const all = watches();
+    $$("[data-watch]").forEach((b) => {
+      const on = !!all[b.dataset.watch];
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on);
+      b.title = on ? "Stop watching" : "Alert me when the price drops";
+    });
+    const wl = $("#watch-grid");
+    if (wl) {
+      const items = P.filter((p) => all[p.id]);
+      wl.innerHTML = items.length ? items.map(card).join("") : `<p class="muted empty">Tap the ${BELL} on any product to watch it. We'll alert you when its price drops.</p>`;
+    }
+  }
+  function notify(title, body, id) {
+    try {
+      if ("Notification" in window && Notification.permission === "granted") {
+        const n = new Notification(title, { body, tag: "deal-" + id });
+        n.onclick = () => { window.focus(); openViewer(id); };
+      }
+    } catch {}
+  }
+  // Compare saved prices with the current ones. Runs every time the site opens.
+  function checkAlerts() {
+    const all = watches(), hits = [];
+    for (const [id, w] of Object.entries(all)) {
+      const p = byId(id);
+      if (!p) continue;
+      const cur = stats(p).cur;
+      if (cur < w.seen && (w.target == null || cur <= w.target)) hits.push({ p, from: w.seen, cur, why: "watch" });
+      w.seen = cur;
+    }
+    store.set("watches", all);
+    if (store.get("allDeals", false)) {
+      const seen = store.get("seenDeals", {});
+      for (const p of P) {
+        const st = stats(p);
+        if (st.deal && seen[p.id] !== st.cur && !hits.some((h) => h.p === p)) hits.push({ p, from: st.avg, cur: st.cur, why: "deal" });
+        seen[p.id] = st.deal ? st.cur : undefined;
+      }
+      store.set("seenDeals", seen);
+    }
+    return hits;
+  }
 
   // ---------- Pages ----------
   const pages = {
     home() {
-      const cats = ["All", ...new Set(P.map((p) => p.category))];
+      const cats = [...new Set(P.map((p) => p.category))];
+      const deals = P.filter((p) => stats(p).deal).sort((a, b) => stats(b).belowAvg - stats(a).belowAvg);
+      const allDeals = store.get("allDeals", false);
       $("#main").innerHTML = `
         <section class="hero"><div class="wrap">
           <h1>${esc(S.tagline)}</h1>
-          <p class="lead">A small, hand-picked collection. Clear prices, honest delivery times, and a real person answering your emails.</p>
-          <a class="btn" href="#shop">Shop the collection</a>
+          <p class="lead">Tap a product's picture to see its price history. Tap its name to shop it at the store. Watch anything and we'll tell you when the price drops.</p>
+          <div class="hero-btns">
+            <a class="btn" href="#deals">See today's deals</a>
+            <label class="toggle"><input type="checkbox" id="all-deals" ${allDeals ? "checked" : ""}><span></span>Alert me about every new deal</label>
+          </div>
+          ${S.formspreeId ? `<form class="signup" method="POST" action="https://formspree.io/f/${encodeURIComponent(S.formspreeId)}"><label class="small" for="su-email">Or get deals by email</label><div><input id="su-email" type="email" name="email" placeholder="you@example.com" required autocomplete="email"><button class="btn sm">Sign up</button></div></form>` : ""}
         </div></section>
-        <div class="wrap">${trustRow()}</div>
-        <section id="shop" class="wrap">
-          <div class="shop-bar">
-            <h2>Shop</h2>
-            <input id="q" type="search" placeholder="Search products" aria-label="Search products">
-            <select id="sort" aria-label="Sort">
-              <option value="">Featured</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option>
-            </select>
-          </div>
-          <div class="chips" role="group" aria-label="Category">${cats.map((c, i) => `<button class="chip${i ? "" : " on"}" data-cat="${esc(c)}">${esc(c)}</button>`).join("")}</div>
-          <div class="grid" id="grid"></div>
-        </section>`;
-      let cat = "All";
-      const draw = () => {
-        const q = $("#q").value.trim().toLowerCase();
-        let list = P.filter((p) => (cat === "All" || p.category === cat) && (p.name + " " + p.summary).toLowerCase().includes(q));
-        const s = $("#sort").value;
-        if (s) list = [...list].sort((a, b) => (s === "low" ? a.price - b.price : b.price - a.price));
-        $("#grid").innerHTML = list.length
-          ? list.map((p) => `<a class="card" href="product.html?id=${encodeURIComponent(p.id)}">${thumb(p)}<div class="card-body"><h3>${esc(p.name)}</h3><p class="muted small">${esc(p.summary)}</p><div>${priceTag(p)}</div></div></a>`).join("")
-          : `<p class="muted">No products match your search.</p>`;
-      };
-      $(".chips").addEventListener("click", (e) => {
-        const b = e.target.closest(".chip"); if (!b) return;
-        cat = b.dataset.cat;
-        document.querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", c === b));
-        draw();
-      });
-      $("#q").addEventListener("input", draw);
-      $("#sort").addEventListener("change", draw);
-      draw();
-    },
-
-    product() {
-      const p = byId(new URLSearchParams(location.search).get("id"));
-      if (!p) { $("#main").innerHTML = `<div class="wrap narrow"><h1>Product not found</h1><p><a href="index.html#shop">Back to the shop</a></p></div>`; return; }
-      document.title = `${p.name} · ${S.name}`;
-      const opt = p.options;
-      $("#main").innerHTML = `
         <div class="wrap">
-          <p class="crumbs small"><a href="index.html#shop">Shop</a> / ${esc(p.category)}</p>
-          <div class="pdp">
-            ${thumb(p, "big")}
-            <div>
-              <h1>${esc(p.name)}</h1>
-              <p class="pdp-price">${priceTag(p)}</p>
-              <p>${esc(p.summary)}</p>
-              ${opt ? `<label class="field">${esc(opt.label)}<select id="opt">${opt.values.map((v) => `<option>${esc(v)}</option>`).join("")}</select></label>` : ""}
-              <label class="field">Quantity<input id="qty" type="number" min="1" max="20" value="1"></label>
-              <button class="btn wide" id="add">Add to cart</button>
-              <p class="eta">${ICON.truck}<span>Estimated delivery <b>${deliveryWindow()}</b> if ordered today</span></p>
-              <details open><summary>Details</summary><ul>${p.details.map((d) => `<li>${esc(d)}</li>`).join("")}</ul></details>
-              <details><summary>Shipping</summary><p>Orders are processed in ${S.processingDays[0]}–${S.processingDays[1]} business days and arrive in ${S.shippingDays[0]}–${S.shippingDays[1]} business days. We ship to ${esc(S.shipsTo)}. ${S.freeShippingOver > 0 ? `Free shipping over ${money(S.freeShippingOver)}, otherwise ${money(S.shippingFlat)}.` : `Flat ${money(S.shippingFlat)} shipping.`} <a href="policies.html#shipping">Full shipping policy</a></p></details>
-              <details><summary>Returns</summary><p>${S.returnDays}-day returns on unused items, and a full refund or replacement for anything damaged or defective. <a href="policies.html#returns">Full return policy</a></p></details>
-            </div>
+          <div id="alerts"></div>
+          <div class="tools" id="categories">
+            <nav class="chips" aria-label="Jump to a category">
+              <a class="chip" href="#deals">Deals</a>
+              ${cats.map((c) => `<a class="chip" href="#cat-${slug(c)}">${esc(c)}</a>`).join("")}
+              <a class="chip" href="#watchlist">Watchlist</a>
+            </nav>
+            <input id="q" type="search" placeholder="Search products" aria-label="Search products">
           </div>
+          <section id="deals" class="sec" data-sec>
+            <div class="sec-head"><h2>Today's deals</h2><span class="muted small">At least ${S.dealPercent}% below average, or near the lowest price we've tracked</span></div>
+            <div class="grid">${deals.length ? deals.map(card).join("") : `<p class="muted empty">No deals right now. Watch a few items and we'll let you know.</p>`}</div>
+          </section>
+          ${cats.map((c) => `
+            <section id="cat-${slug(c)}" class="sec" data-sec>
+              <div class="sec-head"><h2>${esc(c)}</h2><span class="muted small">${P.filter((p) => p.category === c).length} items</span></div>
+              <div class="grid">${P.filter((p) => p.category === c).map(card).join("")}</div>
+            </section>`).join("")}
+          <section id="watchlist" class="sec">
+            <div class="sec-head"><h2>Your watchlist</h2><span class="muted small">Saved in this browser only</span></div>
+            <div class="grid" id="watch-grid"></div>
+          </section>
+          <p class="none muted" id="none" hidden>No products match your search.</p>
         </div>`;
-      $("#add").addEventListener("click", () => {
-        const qty = Math.max(1, Math.min(20, parseInt($("#qty").value, 10) || 1));
-        cart.add(p.id, opt ? $("#opt").value : "", qty);
-        toast(`Added to cart · <a href="cart.html">View cart</a>`);
-      });
-    },
 
-    cart() {
-      const draw = () => {
-        const items = cart.get();
-        if (!items.length) {
-          $("#main").innerHTML = `<div class="wrap narrow center"><h1>Your cart is empty</h1><p class="muted">Take a look around. Everything ships with tracking.</p><a class="btn" href="index.html#shop">Continue shopping</a></div>`;
-          return;
+      // Price-drop alerts since the last visit.
+      const hits = checkAlerts();
+      if (hits.length) {
+        $("#alerts").innerHTML = `<div class="alert-box" role="status"><div class="alert-head">${BELL}<b>${hits.length === 1 ? "A price dropped" : hits.length + " prices dropped"} since your last visit</b><button class="link small" data-dismiss>Dismiss</button></div>
+          ${hits.map((h) => `<button class="alert-row" data-view="${esc(h.p.id)}"><span>${esc(h.p.name)}</span><span><s class="muted">${money(h.from)}</s> <b>${money(h.cur)}</b></span></button>`).join("")}</div>`;
+        hits.forEach((h) => notify(`Price drop: ${h.p.name}`, `Now ${money(h.cur)} (was ${money(h.from)})`, h.p.id));
+      }
+
+      $("#all-deals").addEventListener("change", async (e) => {
+        store.set("allDeals", e.target.checked);
+        if (e.target.checked) {
+          const seen = {};
+          P.forEach((p) => { const st = stats(p); if (st.deal) seen[p.id] = st.cur; });
+          store.set("seenDeals", seen); // only alert about deals that are new from now on
+          const perm = await askPermission();
+          toast(perm === "granted" ? "You'll get a notification when new deals drop." : "New deals will be highlighted at the top of this page when you visit.");
         }
-        const t = totals(items);
-        const toFree = S.freeShippingOver > 0 && t.subtotal < S.freeShippingOver ? S.freeShippingOver - t.subtotal : 0;
-        $("#main").innerHTML = `
-          <div class="wrap"><h1>Your cart</h1>
-          <div class="cart-grid">
-            <div class="lines">${items.map((i, n) => {
-              const p = byId(i.id);
-              return `<div class="line">${thumb(p, "sm")}<div class="line-info"><a href="product.html?id=${encodeURIComponent(p.id)}"><b>${esc(p.name)}</b></a>${i.option ? `<span class="muted small">${esc(p.options.label)}: ${esc(i.option)}</span>` : ""}<span class="small">${money(p.price)}</span></div>
-                <div class="qty"><button data-n="${n}" data-d="-1" aria-label="Decrease quantity">−</button><span>${i.qty}</span><button data-n="${n}" data-d="1" aria-label="Increase quantity">+</button></div>
-                <div class="line-total">${money(p.price * i.qty)}<button class="link small" data-rm="${n}">Remove</button></div></div>`;
-            }).join("")}</div>
-            <aside class="summary">
-              ${toFree ? `<p class="note">Add ${money(toFree)} more for free shipping.</p>` : S.freeShippingOver > 0 ? `<p class="note ok">Your order ships free.</p>` : ""}
-              <div class="row"><span>Subtotal</span><span>${money(t.subtotal)}</span></div>
-              <div class="row"><span>Shipping</span><span>${t.shipping ? money(t.shipping) : "Free"}</span></div>
-              <div class="row total"><span>Total</span><span>${money(t.total)}</span></div>
-              <p class="small muted">Estimated delivery ${deliveryWindow()}. Taxes, if any, are shown at checkout.</p>
-              <button class="btn wide" id="checkout">${ICON.lock} Check out securely</button>
-              <p class="small muted center">You'll pay on PayPal's secure page with a PayPal account or any major card. No PayPal account needed.</p>
-            </aside>
-          </div></div>`;
-      };
-      $("#main").addEventListener("click", (e) => {
-        const items = cart.get();
-        const b = e.target.closest("button"); if (!b) return;
-        if (b.dataset.rm) { items.splice(+b.dataset.rm, 1); cart.set(items); draw(); }
-        else if (b.dataset.d) {
-          const i = items[+b.dataset.n];
-          i.qty = Math.max(1, Math.min(20, i.qty + +b.dataset.d));
-          cart.set(items); draw();
-        } else if (b.id === "checkout") checkout();
       });
-      draw();
+      $("#q").addEventListener("input", (e) => {
+        const q = e.target.value.trim().toLowerCase();
+        let any = false;
+        $$("[data-sec]").forEach((sec) => {
+          let shown = 0;
+          $$(".card", sec).forEach((c) => {
+            const p = byId(c.dataset.id);
+            const ok = !q || (p.name + " " + p.category + " " + p.description).toLowerCase().includes(q);
+            c.hidden = !ok; if (ok) shown++;
+          });
+          sec.hidden = q && !shown;
+          if (shown) any = true;
+        });
+        $("#none").hidden = !q || any;
+      });
+      refreshWatchUI();
     },
-
-    thanks() { cart.set([]); },
-
     contact() {
       const f = $("#contact-form");
       if (S.formspreeId) f.action = `https://formspree.io/f/${encodeURIComponent(S.formspreeId)}`;
       f.addEventListener("submit", (e) => {
-        if (S.formspreeId) return; // posts to Formspree
+        if (S.formspreeId) return;
         e.preventDefault();
         const d = new FormData(f);
-        const body = `${d.get("message")}\n\nName: ${d.get("name")}\nOrder #: ${d.get("order") || "n/a"}\nReply to: ${d.get("email")}`;
-        location.href = `mailto:${S.email}?subject=${encodeURIComponent("Question from " + d.get("name"))}&body=${encodeURIComponent(body)}`;
+        const body = `${d.get("message")}\n\nName: ${d.get("name")}\nReply to: ${d.get("email")}`;
+        location.href = `mailto:${S.email}?subject=${encodeURIComponent("Message from " + d.get("name"))}&body=${encodeURIComponent(body)}`;
       });
     },
   };
 
-  // ---------- Checkout: PayPal cart upload (no server needed) ----------
-  function checkout() {
-    if (demo) { toast("Checkout isn't connected yet. Add your PayPal email in <b>config.js</b>."); return; }
-    const items = cart.get();
-    const t = totals(items);
-    const base = location.href.replace(/[^/]*([?#].*)?$/, "");
-    const fields = {
-      cmd: "_cart", upload: "1", business: S.paypalEmail, currency_code: S.currency,
-      no_shipping: "2", // require a shipping address
-      return: base + "thanks.html", cancel_return: base + "cart.html",
-      handling_cart: t.shipping.toFixed(2),
-    };
-    items.forEach((i, n) => {
-      const p = byId(i.id), k = n + 1;
-      fields["item_name_" + k] = p.name + (i.option ? ` (${i.option})` : "");
-      fields["item_number_" + k] = p.id;
-      fields["amount_" + k] = p.price.toFixed(2);
-      fields["quantity_" + k] = String(i.qty);
-    });
-    const form = document.createElement("form");
-    form.method = "POST";
-    form.action = "https://www.paypal.com/cgi-bin/webscr";
-    for (const [k, v] of Object.entries(fields)) {
-      const inp = document.createElement("input");
-      inp.type = "hidden"; inp.name = k; inp.value = v;
-      form.appendChild(inp);
-    }
-    document.body.appendChild(form);
-    form.submit();
-  }
+  // Clicks anywhere: open the viewer, toggle a watch, dismiss alerts.
+  document.addEventListener("click", (e) => {
+    const v = e.target.closest("[data-view]");
+    if (v) { e.preventDefault(); openViewer(v.dataset.view); return; }
+    const w = e.target.closest("[data-watch]");
+    if (w) { e.preventDefault(); setWatch(w.dataset.watch, watches()[w.dataset.watch] ? undefined : null); return; }
+    const d = e.target.closest("[data-dismiss]");
+    if (d) d.closest(".alert-box").remove();
+  });
 
-  // ---------- Fill in store details on static pages ----------
   function fillTokens() {
+    const st = P.map(stats);
     const map = {
-      name: S.name, email: S.email, businessName: S.businessName, businessAddress: S.businessAddress,
-      returnDays: S.returnDays, shipsTo: S.shipsTo, shippingFlat: money(S.shippingFlat),
-      freeShippingOver: money(S.freeShippingOver),
-      processing: `${S.processingDays[0]}–${S.processingDays[1]}`,
-      transit: `${S.shippingDays[0]}–${S.shippingDays[1]}`,
-      total: `${S.processingDays[0] + S.shippingDays[0]}–${S.processingDays[1] + S.shippingDays[1]}`,
-      updated: new Date().toLocaleDateString(S.locale, { year: "numeric", month: "long", day: "numeric" }),
+      name: S.name, email: S.email, dealPercent: S.dealPercent + "%", nearLow: S.nearLowPercent + "%",
+      count: P.length, updated: fmtDate(S.pricesUpdated, { month: "long", day: "numeric", year: "numeric" }),
+      deals: st.filter((s) => s.deal).length,
     };
-    document.querySelectorAll("[data-s]").forEach((el) => { el.textContent = map[el.dataset.s] ?? ""; });
-    document.querySelectorAll("a[data-mail]").forEach((a) => { a.href = "mailto:" + S.email; });
-    document.querySelectorAll("[data-if-free]").forEach((el) => { el.hidden = !(S.freeShippingOver > 0); });
+    $$("[data-s]").forEach((el) => { el.textContent = map[el.dataset.s] ?? ""; });
+    $$("a[data-mail]").forEach((a) => { a.href = "mailto:" + S.email; });
+    $$("[data-if-amazon]").forEach((el) => { el.hidden = !S.amazonTag; });
   }
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -307,5 +508,7 @@
     const page = document.body.dataset.page;
     if (pages[page]) pages[page]();
     updateCount();
+    const m = location.hash.match(/^#p=(.+)$/);
+    if (m) openViewer(decodeURIComponent(m[1]), false);
   });
 })();

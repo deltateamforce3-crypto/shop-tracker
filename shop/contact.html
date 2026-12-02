@@ -14,30 +14,26 @@
   <h1>Contact us</h1>
   <div class="two">
     <div>
-      <p class="lead">A real person reads every message, and we reply within 1 business day.</p>
+      <p class="lead">Suggest a product to track, report a wrong price, or just say hi. We reply within 1 business day.</p>
       <div class="box">
         <p><b>Email</b><br><a data-mail><span data-s="email"></span></a></p>
-        <p><b>Business address</b><br><span data-s="businessName"></span><br><span data-s="businessAddress"></span></p>
-        <p class="small muted">This is our office address, not a returns address. Please email us before sending anything back.</p>
+        <p class="small muted">We don't sell products, so for orders, shipping or returns please contact the store you bought from.</p>
       </div>
     </div>
     <form id="contact-form" class="box" method="POST">
       <label class="field">Your name<input name="name" required autocomplete="name"></label>
       <label class="field">Email<input name="email" type="email" required autocomplete="email"></label>
-      <label class="field">Order number (if you have one)<input name="order"></label>
       <label class="field">Message<textarea name="message" required></textarea></label>
-      <button class="btn wide">Send message</button>
+      <button class="btn">Send message</button>
     </form>
   </div>
 
   <section id="faq" class="prose">
     <h2>Frequently asked questions</h2>
-    <details><summary>How long will my order take?</summary><p>Most orders arrive in <span data-s="total"></span> business days: <span data-s="processing"></span> days to process, then <span data-s="transit"></span> days in transit. You'll get a tracking number by email when it ships.</p></details>
-    <details><summary>Why does shipping take longer than some stores?</summary><p>Our products ship straight from our fulfillment partners instead of a single local warehouse. That keeps prices down. We show realistic delivery dates on every product so there are no surprises.</p></details>
-    <details><summary>Do I need a PayPal account?</summary><p>No. At checkout you can pay as a guest with any major credit or debit card on PayPal's secure page.</p></details>
-    <details><summary>What if my item arrives damaged?</summary><p>Email us a photo within <span data-s="returnDays"></span> days of delivery and we'll send a replacement or refund you in full. You won't need to send it back.</p></details>
-    <details><summary>Can I change or cancel my order?</summary><p>Yes, if you email us within 12 hours of ordering. After that it may already be on its way to our fulfillment partner.</p></details>
-    <details><summary>Where do you ship?</summary><p>We currently ship to <span data-s="shipsTo"></span>.</p></details>
+    <details class="faq"><summary>Do you sell these products?</summary><p>No. We track prices and link you to the store. You buy directly from the store, and their shipping and return policies apply.</p></details>
+    <details class="faq"><summary>Why is the store's price different from yours?</summary><p>Stores change prices often. Ours were last checked on <span data-s="updated"></span>. The store's price at checkout is always the one that counts.</p></details>
+    <details class="faq"><summary>How do price alerts work?</summary><p>Tap the bell on a product to watch it. When its price drops, you'll get a browser notification (if you allowed them) and see it at the top of the home page the next time you visit.</p></details>
+    <details class="faq"><summary>Can you track a product for me?</summary><p>Yes. Send us the link using the form above and we'll consider adding it.</p></details>
   </section>
 </main>
 </body>
