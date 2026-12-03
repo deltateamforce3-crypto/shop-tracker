@@ -63,7 +63,7 @@
     } catch { return url; }
   }
   function links(p) {
-    const q = encodeURIComponent(p.search || p.name);
+    const q = encodeURIComponent(p.search || [p.brand, p.name].filter(Boolean).join(" "));
     const own = p.links && p.links.length ? p.links : [{ store: "Amazon", url: `https://www.amazon.com/s?k=${q}` }];
     const more = [
       ["Amazon", `https://www.amazon.com/s?k=${q}`],
@@ -84,8 +84,11 @@
       ${S.sampleData ? '<div class="demo">Sample data: these prices are examples for the demo, not real store prices.</div>' : ""}
       <header class="site-header"><div class="wrap head-row">
         <a class="logo" href="index.html">${esc(S.name)}</a>
+        <form class="head-search" id="head-search" action="index.html" role="search">
+          <input name="q" type="search" placeholder="Search products or brands" aria-label="Search products or brands" autocomplete="off">
+        </form>
         <nav class="nav">
-          <a href="index.html#deals">Deals</a>
+          <a href="index.html?deals=1">Deals</a>
           <a href="index.html#categories">Categories</a>
           <a href="about.html">How it works</a>
         </nav>
@@ -127,9 +130,16 @@
   }
 
   // ---------- Pieces ----------
-  const pic = (p) => p.image
-    ? `<img src="${esc(p.image)}" alt="" loading="lazy">`
+  const pic = (p, eager) => p.image
+    ? `<img src="${esc(p.image)}" alt="${esc((p.brand ? p.brand + " " : "") + p.name)}" ${eager ? "" : 'loading="lazy"'} decoding="async" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'emoji',textContent:'${p.emoji || "📦"}'}))">`
     : `<span class="emoji" aria-hidden="true">${p.emoji || "📦"}</span>`;
+  const phStyle = (p) => p.image ? "" : `style="background:${esc(p.color || "#eee")}"`;
+  const brandTag = (p) => p.brand ? `<a class="brand" href="index.html?brand=${encodeURIComponent(p.brand)}" data-brand="${esc(p.brand)}" title="More from ${esc(p.brand)}">${esc(p.brand)}</a>` : "";
+  function credit(p) {
+    const c = p.imageCredit;
+    if (!c) return "";
+    return `<p class="credit">Photo: ${c.author ? esc(c.author) + ", " : ""}<a href="${esc(c.page)}" target="_blank" rel="noopener">${esc(c.license || "Wikimedia Commons")}</a>, via Wikimedia Commons${c.note ? ` (${esc(c.note)})` : ""}</p>`;
+  }
 
   function spark(p) {
     const h = p.history, w = 96, ht = 28;
@@ -152,10 +162,11 @@
     const st = stats(p), main = links(p)[0];
     return `
       <article class="card" data-id="${esc(p.id)}">
-        <button class="ph" data-view="${esc(p.id)}" style="background:${esc(p.color || "#eee")}" aria-label="Open price history and details for ${esc(p.name)}">
+        <button class="ph${p.image ? " photo" : ""}" data-view="${esc(p.id)}" ${phStyle(p)} aria-label="Open price history and details for ${esc(p.brand || "")} ${esc(p.name)}">
           ${pic(p)}${badge(st)}<span class="peek">${CHART} Price history</span>
         </button>
         <div class="card-body">
+          ${brandTag(p)}
           <a class="title" href="${esc(main.url)}" ${ext}>${esc(p.name)} ${ARROW}</a>
           <div class="price-row"><span class="price">${money(st.cur)}</span>${spark(p)}</div>
           <div class="small">${change(st)}</div>
@@ -261,9 +272,10 @@
       <div class="viewer">
         <button class="close" data-close aria-label="Close">×</button>
         <div class="v-top">
-          <div class="ph v-ph" style="background:${esc(p.color || "#eee")}">${pic(p)}</div>
+          <div><div class="ph v-ph${p.image ? " photo" : ""}" ${phStyle(p)}>${pic(p, true)}</div>${credit(p)}</div>
           <div>
             <p class="small muted">${esc(p.category)}</p>
+            ${brandTag(p)}
             <h2>${esc(p.name)}</h2>
             <div class="v-price"><span class="price">${money(st.cur)}</span>${badge(st)}</div>
             <div class="small">${change(st)}</div>
@@ -391,15 +403,24 @@
   // ---------- Pages ----------
   const pages = {
     home() {
-      const cats = [...new Set(P.map((p) => p.category))];
+      const cats = [...new Set(P.map((p) => p.category))].sort();
+      const brands = [...new Set(P.map((p) => p.brand).filter(Boolean))].sort((a, b) => a.localeCompare(b));
       const deals = P.filter((p) => stats(p).deal).sort((a, b) => stats(b).belowAvg - stats(a).belowAvg);
       const allDeals = store.get("allDeals", false);
+      const SHOW = 8; // cards per section before "See all"
+      const params = new URLSearchParams(location.search);
+      const state = { q: params.get("q") || "", cat: params.get("cat") || "", brand: params.get("brand") || "", deals: params.get("deals") === "1", sort: params.get("sort") || "" };
+      const seeAll = (label, attrs) => `<button class="see-all" ${attrs}>See all ${label} →</button>`;
       $("#main").innerHTML = `
         <section class="hero"><div class="wrap">
           <h1>${esc(S.tagline)}</h1>
-          <p class="lead">Tap a product's picture to see its price history. Tap its name to shop it at the store. Watch anything and we'll tell you when the price drops.</p>
+          <form class="big-search" role="search" id="search-form">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="q" type="search" placeholder="Search ${P.length} products or brands, e.g. Apple, coffee, headphones" aria-label="Search products or brands" autocomplete="off" value="${esc(state.q)}">
+            <button class="btn">Search</button>
+          </form>
+          <p class="lead">Tap a product's photo to see its price history. Tap its name to shop it. Watch anything and we'll tell you when the price drops.</p>
           <div class="hero-btns">
-            <a class="btn" href="#deals">See today's deals</a>
             <label class="toggle"><input type="checkbox" id="all-deals" ${allDeals ? "checked" : ""}><span></span>Alert me about every new deal</label>
           </div>
           ${S.formspreeId ? `<form class="signup" method="POST" action="https://formspree.io/f/${encodeURIComponent(S.formspreeId)}"><label class="small" for="su-email">Or get deals by email</label><div><input id="su-email" type="email" name="email" placeholder="you@example.com" required autocomplete="email"><button class="btn sm">Sign up</button></div></form>` : ""}
@@ -407,35 +428,50 @@
         <div class="wrap">
           <div id="alerts"></div>
           <div class="tools" id="categories">
-            <nav class="chips" aria-label="Jump to a category">
-              <a class="chip" href="#deals">Deals</a>
-              ${cats.map((c) => `<a class="chip" href="#cat-${slug(c)}">${esc(c)}</a>`).join("")}
-              <a class="chip" href="#watchlist">Watchlist</a>
+            <nav class="chips" aria-label="Filter by category">
+              <button class="chip" data-cat="">All</button>
+              ${cats.map((c) => `<button class="chip" data-cat="${esc(c)}">${esc(c)}</button>`).join("")}
             </nav>
-            <input id="q" type="search" placeholder="Search products" aria-label="Search products">
+            <div class="filters">
+              <select id="brand" aria-label="Brand"><option value="">All brands (${brands.length})</option>${brands.map((b) => `<option>${esc(b)}</option>`).join("")}</select>
+              <select id="sort" aria-label="Sort by">
+                <option value="">Sort: Featured</option><option value="drop">Biggest discount</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option><option value="az">Name: A to Z</option>
+              </select>
+              <label class="check"><input type="checkbox" id="deals-only"> Deals only</label>
+            </div>
           </div>
-          <section id="deals" class="sec" data-sec>
-            <div class="sec-head"><h2>Today's deals</h2><span class="muted small">At least ${S.dealPercent}% below average, or near the lowest price we've tracked</span></div>
-            <div class="grid">${deals.length ? deals.map(card).join("") : `<p class="muted empty">No deals right now. Watch a few items and we'll let you know.</p>`}</div>
+          <section id="results" class="sec" hidden>
+            <div class="sec-head"><h2 id="results-title">Results</h2><span class="muted small" id="results-count"></span><button class="link small" id="clear">Clear filters</button></div>
+            <div class="grid" id="results-grid"></div>
           </section>
-          ${cats.map((c) => `
-            <section id="cat-${slug(c)}" class="sec" data-sec>
-              <div class="sec-head"><h2>${esc(c)}</h2><span class="muted small">${P.filter((p) => p.category === c).length} items</span></div>
-              <div class="grid">${P.filter((p) => p.category === c).map(card).join("")}</div>
-            </section>`).join("")}
+          <div id="browse">
+            <section id="deals" class="sec">
+              <div class="sec-head"><h2>Today's deals</h2><span class="muted small">${deals.length} items at least ${S.dealPercent}% below average, or near their lowest tracked price</span></div>
+              <div class="grid">${deals.length ? deals.slice(0, SHOW).map(card).join("") : `<p class="muted empty">No deals right now. Watch a few items and we'll let you know.</p>`}</div>
+              ${deals.length > SHOW ? seeAll(deals.length + " deals", 'data-all-deals') : ""}
+            </section>
+            ${cats.map((c) => {
+              const items = P.filter((p) => p.category === c);
+              return `
+              <section id="cat-${slug(c)}" class="sec">
+                <div class="sec-head"><h2>${esc(c)}</h2><span class="muted small">${items.length} items</span></div>
+                <div class="grid">${items.slice(0, SHOW).map(card).join("")}</div>
+                ${items.length > SHOW ? seeAll(items.length + " in " + esc(c), `data-cat="${esc(c)}"`) : ""}
+              </section>`;
+            }).join("")}
+          </div>
           <section id="watchlist" class="sec">
             <div class="sec-head"><h2>Your watchlist</h2><span class="muted small">Saved in this browser only</span></div>
             <div class="grid" id="watch-grid"></div>
           </section>
-          <p class="none muted" id="none" hidden>No products match your search.</p>
         </div>`;
 
       // Price-drop alerts since the last visit.
       const hits = checkAlerts();
       if (hits.length) {
         $("#alerts").innerHTML = `<div class="alert-box" role="status"><div class="alert-head">${BELL}<b>${hits.length === 1 ? "A price dropped" : hits.length + " prices dropped"} since your last visit</b><button class="link small" data-dismiss>Dismiss</button></div>
-          ${hits.map((h) => `<button class="alert-row" data-view="${esc(h.p.id)}"><span>${esc(h.p.name)}</span><span><s class="muted">${money(h.from)}</s> <b>${money(h.cur)}</b></span></button>`).join("")}</div>`;
-        hits.forEach((h) => notify(`Price drop: ${h.p.name}`, `Now ${money(h.cur)} (was ${money(h.from)})`, h.p.id));
+          ${hits.map((h) => `<button class="alert-row" data-view="${esc(h.p.id)}"><span>${esc([h.p.brand, h.p.name].filter(Boolean).join(" "))}</span><span><s class="muted">${money(h.from)}</s> <b>${money(h.cur)}</b></span></button>`).join("")}</div>`;
+        hits.forEach((h) => notify(`Price drop: ${[h.p.brand, h.p.name].filter(Boolean).join(" ")}`, `Now ${money(h.cur)} (was ${money(h.from)})`, h.p.id));
       }
 
       $("#all-deals").addEventListener("change", async (e) => {
@@ -448,21 +484,72 @@
           toast(perm === "granted" ? "You'll get a notification when new deals drop." : "New deals will be highlighted at the top of this page when you visit.");
         }
       });
-      $("#q").addEventListener("input", (e) => {
-        const q = e.target.value.trim().toLowerCase();
-        let any = false;
-        $$("[data-sec]").forEach((sec) => {
-          let shown = 0;
-          $$(".card", sec).forEach((c) => {
-            const p = byId(c.dataset.id);
-            const ok = !q || (p.name + " " + p.category + " " + p.description).toLowerCase().includes(q);
-            c.hidden = !ok; if (ok) shown++;
-          });
-          sec.hidden = q && !shown;
-          if (shown) any = true;
-        });
-        $("#none").hidden = !q || any;
+      // ----- Search, filters and sort -----
+      const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+      const hay = new Map(P.map((p) => [p, norm([p.brand, p.name, p.category, p.description, ...(p.tags || [])].join(" "))]));
+      function results() {
+        const words = norm(state.q).split(/\s+/).filter(Boolean);
+        let list = P.filter((p) =>
+          (!state.cat || p.category === state.cat) &&
+          (!state.brand || p.brand === state.brand) &&
+          (!state.deals || stats(p).deal) &&
+          words.every((w) => hay.get(p).includes(w)));
+        const by = {
+          drop: (a, b) => stats(b).belowAvg - stats(a).belowAvg,
+          low: (a, b) => stats(a).cur - stats(b).cur,
+          high: (a, b) => stats(b).cur - stats(a).cur,
+          az: (a, b) => (a.brand + a.name).localeCompare(b.brand + b.name),
+        }[state.sort];
+        if (by) list = [...list].sort(by);
+        else if (words.length) { // brand or name matches first
+          const score = (p) => (words.some((w) => norm(p.brand || "").startsWith(w)) ? 2 : 0) + (words.every((w) => norm(p.name).includes(w)) ? 1 : 0);
+          list = [...list].sort((a, b) => score(b) - score(a));
+        }
+        return list;
+      }
+      function apply(scroll) {
+        const active = state.q || state.cat || state.brand || state.deals || state.sort;
+        $("#q").value = state.q;
+        $("#brand").value = state.brand;
+        $("#sort").value = state.sort;
+        $("#deals-only").checked = state.deals;
+        $$(".chips .chip").forEach((c) => c.classList.toggle("on", c.dataset.cat === state.cat));
+        $("#results").hidden = !active;
+        $("#browse").hidden = !!active;
+        if (active) {
+          const list = results();
+          const bits = [state.deals && "Deals", state.brand, state.cat].filter(Boolean);
+          $("#results-title").textContent = state.q ? `Results for “${state.q}”` : bits.length ? bits.join(" · ") : "All products";
+          if (state.q && bits.length) $("#results-title").textContent += " in " + bits.join(" · ");
+          $("#results-count").textContent = `${list.length} ${list.length === 1 ? "item" : "items"}`;
+          $("#results-grid").innerHTML = list.length ? list.map(card).join("")
+            : `<p class="muted empty">Nothing matches. Try a brand name like “Apple” or a word like “coffee”.</p>`;
+        }
+        const qs = new URLSearchParams();
+        if (state.q) qs.set("q", state.q);
+        if (state.cat) qs.set("cat", state.cat);
+        if (state.brand) qs.set("brand", state.brand);
+        if (state.deals) qs.set("deals", "1");
+        if (state.sort) qs.set("sort", state.sort);
+        history.replaceState(null, "", location.pathname + (qs.toString() ? "?" + qs : ""));
+        if (scroll && active) $("#categories").scrollIntoView({ behavior: "smooth" });
+      }
+      let typing;
+      $("#q").addEventListener("input", (e) => { clearTimeout(typing); typing = setTimeout(() => { state.q = e.target.value.trim(); apply(false); }, 150); });
+      $("#search-form").addEventListener("submit", (e) => { e.preventDefault(); state.q = $("#q").value.trim(); apply(true); });
+      $("#head-search").addEventListener("submit", (e) => { e.preventDefault(); const i = $("input", e.target); state.q = i.value.trim(); i.value = ""; apply(true); });
+      $("#brand").addEventListener("change", (e) => { state.brand = e.target.value; apply(false); });
+      $("#sort").addEventListener("change", (e) => { state.sort = e.target.value; apply(false); });
+      $("#deals-only").addEventListener("change", (e) => { state.deals = e.target.checked; apply(false); });
+      $("#clear").addEventListener("click", () => { Object.assign(state, { q: "", cat: "", brand: "", deals: false, sort: "" }); apply(false); });
+      $("#main").addEventListener("click", (e) => {
+        const c = e.target.closest("[data-cat]");
+        if (c) { state.cat = state.cat === c.dataset.cat && c.classList.contains("chip") ? "" : c.dataset.cat; apply(true); return; }
+        if (e.target.closest("[data-all-deals]")) { state.deals = true; apply(true); return; }
+        const b = e.target.closest("[data-brand]");
+        if (b) { e.preventDefault(); state.brand = b.dataset.brand; state.q = ""; apply(true); }
       });
+      apply(false);
       refreshWatchUI();
     },
     contact() {

@@ -4,7 +4,9 @@ A simple, free website that tracks prices on products you pick, shows each one's
 
 ## How visitors use it
 
-- **Category sections** on the home page, plus a **Today's deals** section and a personal **Watchlist**.
+- **A big search bar** that finds products by name, brand, category or keyword, plus filters for category, brand, deals only, and sort order. Searches and filters are kept in the address bar, so a link like `index.html?brand=Apple` can be shared.
+- **Category sections** on the home page (8 items each, with "See all"), plus a **Today's deals** section and a personal **Watchlist**.
+- **The brand** is shown in bold above every product name. Clicking it shows everything from that brand.
 - **Tap a product's name** (or its "View on Amazon" button) to go to the store.
 - **Tap a product's picture** to open a viewer with its current price, lowest/average/highest price, a price-history chart, a description, and links to compare at other stores.
 - **Tap the bell** to watch a product, or set a target price in the viewer. Visitors can also turn on "Alert me about every new deal".
@@ -12,7 +14,8 @@ A simple, free website that tracks prices on products you pick, shows each one's
 ## Set it up
 
 1. **Edit `config.js`:** site name, contact email, your Amazon Associates ID (`amazonTag`) if you have one, and what counts as a deal.
-2. **Edit `products.js`:** add the products you want to track. For each one, add a link to the exact product page (`links`) and a photo you're allowed to use (`image`). Without `links`, the site links to a store search for the product name.
+2. **Edit `products.js`:** it comes with 176 products from 133 brands. For each product, add a link to the exact product page (`links`) if you have one. Without it, the site links to a store search for the brand and product name.
+   - **Photos** come from Wikimedia Commons under free licenses, and each one's author and license show under the photo in the viewer (`imageCredit`). Keep those credits; most licenses require them. Don't swap in photos copied from Amazon or brand websites, because those are copyrighted. Amazon's Product Advertising API does provide product images you're allowed to show.
 3. **Replace the sample prices.** The prices included are made-up examples, and the site shows a "Sample data" banner until you set `sampleData: false`. Only do that once the history holds prices you've actually seen. Calling something a deal based on invented prices is misleading to visitors.
 4. **Publish it** on any static host. On Vercel, import the repo with Framework Preset "Other" and no build command. Netlify Drop and GitHub Pages also work.
 
