@@ -1,8 +1,1 @@
-__pycache__/
-*.pyc
-.env
-.venv/
-data.json
-data.tmp
-tasks.json
-tasks.tmp
+.DS_Store

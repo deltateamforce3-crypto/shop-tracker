@@ -14,7 +14,7 @@ A simple, free website that tracks prices on products you pick, shows each one's
 1. **Edit `config.js`:** site name, contact email, your Amazon Associates ID (`amazonTag`) if you have one, and what counts as a deal.
 2. **Edit `products.js`:** add the products you want to track. For each one, add a link to the exact product page (`links`) and a photo you're allowed to use (`image`). Without `links`, the site links to a store search for the product name.
 3. **Replace the sample prices.** The prices included are made-up examples, and the site shows a "Sample data" banner until you set `sampleData: false`. Only do that once the history holds prices you've actually seen. Calling something a deal based on invented prices is misleading to visitors.
-4. **Publish it** on any static host. On Vercel, import the repo with Framework Preset "Other" and no build command. Netlify Drop and GitHub Pages also work. (The old to-do app lives in `todo/` and is not part of the site.)
+4. **Publish it** on any static host. On Vercel, import the repo with Framework Preset "Other" and no build command. Netlify Drop and GitHub Pages also work.
 
 ## Keeping prices up to date
 
